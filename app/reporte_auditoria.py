@@ -51,14 +51,17 @@ def buscar_reportes_cliente(nombre_cliente, ruta_db=RUTA_DB):
 
 def convertir_a_pdf(nombre_archivo):
     """Convierte un reporte HTML a PDF usando la utilidad del sistema."""
-    if not NOMBRE_HTML_VALIDO.match(Path(nombre_archivo).name):
+    # La lista blanca se aplica al valor completo: cualquier "/" o ".." (ruta) queda rechazado.
+    if not isinstance(nombre_archivo, str) or not NOMBRE_HTML_VALIDO.fullmatch(nombre_archivo):
         raise ValueError("Nombre de archivo no válido")
     salida = nombre_archivo + ".pdf"
     try:
         # Lista de argumentos y sin shell: ; & | llegan como texto literal, no como órdenes.
-        subprocess.run(["wkhtmltopdf", nombre_archivo, salida], check=False)
-    except FileNotFoundError:
-        print("Aviso: wkhtmltopdf no está instalado; no se generó el PDF.")
+        subprocess.run(["wkhtmltopdf", nombre_archivo, salida], check=True)
+    except FileNotFoundError as error:
+        raise RuntimeError("wkhtmltopdf no está instalado; no se generó el PDF") from error
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError("wkhtmltopdf no pudo generar el PDF") from error
     return salida
 
 
