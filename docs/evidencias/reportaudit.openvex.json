@@ -1,0 +1,16 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/pedromedinaps4-del/reportaudit-lab/vex/2026-001",
+  "author": "Alejandro Revilla Blanco <262372924+pedromedinaps4-del@users.noreply.github.com>",
+  "timestamp": "2026-11-28T21:10:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": { "name": "CVE-2024-34069" },
+      "products": [ { "@id": "pkg:pypi/werkzeug@3.0.1" } ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "CVE-2024-34069 (GHSA-2g68-c3qc-8985) only affects the interactive Werkzeug debugger. ReportAudit starts the service with debug=False (app/servicio.py, line 64: app.run(host=\"127.0.0.1\", port=..., debug=False)), so the debugger console is never created and the vulnerable code is not in the execution path. Werkzeug is still upgraded through the Dependabot pull request because the cost is low and it protects against a future change to debug=True."
+    }
+  ]
+}
