@@ -7,13 +7,18 @@ on:
     - cron: "30 6 * * 1"
   workflow_dispatch:
 
-permissions: read-all
+# Mínimo privilegio: permisos concretos de solo lectura en lugar de read-all
+# (githubactions:S8234). Scorecard solo exige que los globales sean de lectura.
+permissions:
+  contents: read
 
 jobs:
   analysis:
     name: Scorecard
     runs-on: ubuntu-latest
     permissions:
+      contents: read
+      actions: read
       security-events: write
       id-token: write
     steps:
