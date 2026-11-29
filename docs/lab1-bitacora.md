@@ -107,18 +107,23 @@ Sí coinciden: Dependabot abre 13 alertas en `requirements.txt` (7 de werkzeug 3
 
 ## Preguntas de comprobación (Sección 7 de la guía)
 
-1.
-2.
-3.
-4.
-5.
-6.
-7.
-8.
-9.
-10.
-11.
-12.
+1. **Qué vive dónde.** En mi equipo (macOS en lugar de Windows + WSL2) viven el código clonado, el entorno virtual `venv`, el editor con SonarQube for IDE y las herramientas verificadas de `tools/` (Syft, Grype, Trivy, Gitleaks), además del hook de Semgrep. En GitHub viven el repositorio público, los Issues y PRs, la protección de `main`, el pipeline de Actions (SonarQube Cloud, CodeQL, pip-audit, Gitleaks), Dependabot y la Release v1.0.0 con sus firmas. SonarQube Cloud no se ejecuta en mi equipo: analiza en la nube desde el pipeline. La guía trabaja en Ubuntu porque es un sistema Unix como el del pipeline (`ubuntu-latest`); macOS también es Unix, así que los comandos son los mismos salvo detalles como `sed -i ''` o `shasum -a 256`.
+2. **Directa vs transitiva.** Una dependencia directa es la que pido yo; una transitiva la trae otra dependencia. En `requirements.txt`, `flask` aparece con `# via -r requirements.in` (directa), mientras que `werkzeug` y `jinja2` aparecen con `# via flask` (transitivas): yo nunca las pedí, pero se instalan y forman parte del producto, y el SBOM las lista igual. Por eso una vulnerabilidad de werkzeug me afectaba aunque no la hubiera instalado yo: 12 de las 13 vulnerabilidades del triage venían de dependencias transitivas.
+3. **Source y sink.** El source es el punto por donde entra un dato controlado por el usuario; el sink, el punto donde ese dato puede hacer daño si llega sin validar. Ejemplo real: el parámetro `cliente` entra por la URL en `app/servicio.py` (`request.args.get("cliente")`, source), se pasa a `buscar_reportes_cliente()` y acaba en `cursor.execute()` de `app/reporte_auditoria.py` (sink), concatenado dentro del SQL.
+4. **o'brien_ltd.** El apóstrofo de `o'brien_ltd` cerraba antes de tiempo la cadena de texto de la consulta (`WHERE cliente = 'o'brien_ltd'`), así que el SQL quedaba mal formado y la base de datos devolvía un error (HTTP 500). Eso demuestra la inyección: si un simple apóstrofo cambia la estructura de la consulta, el usuario puede escribir SQL dentro de ella (por ejemplo `x' OR '1'='1` para ver los reportes de todos los clientes).
+5. **Semgrep frente a SonarQube Cloud y CodeQL.** El hook de Semgrep actúa antes de que exista el commit, en mi equipo: el fallo nunca llega al historial ni al servidor, y el aviso es inmediato. SonarQube Cloud y CodeQL actúan después, en el PR. Pero el hook solo no basta: se puede saltar con `git commit --no-verify` y no protege a quien no tenga pre-commit instalado. Por eso hacen falta también los checks obligatorios del pipeline, que nadie se puede saltar.
+6. **No detectaron lo mismo.** No es un error de ninguna herramienta: ninguna detectó los seis hallazgos (matriz de detección) porque cada una usa reglas y técnicas distintas. SonarQube en Connected Mode y CodeQL siguen el flujo de datos (taint) y encontraron las inyecciones H1 y H2; Semgrep busca patrones y encontró el YAML inseguro (H3) que los otros no vieron; Trivy solo reconoce formatos de secretos de proveedores conocidos, así que no vio H5 ni H6. La conclusión es combinar herramientas y mantener la revisión humana.
+7. **Alertas que no se cierran entre sí.** CodeQL analiza mi código (SAST) y Dependabot mis dependencias (SCA). Mi PR #18 corrigió el código pero no cambió ninguna versión de `requirements.txt`, así que las alertas de Dependabot seguían abiertas. El PR #19 de Dependabot cambió versiones pero ningún archivo de `app/`, así que no podía cerrar las alertas de CodeQL. Cada alerta se cierra cuando se corrige lo que su herramienta analiza.
+8. **Borrar el secreto frente a corregir el problema.** Borrar la clave del código crea un commit nuevo, pero los antiguos siguen en el historial, en cada clon y en cada fork (Gitleaks la sigue encontrando en 2f234fa). Corregirlo de verdad es rotar la credencial: anular la antigua y emitir una nueva, para que la copia expuesta ya no sirva.
+9. **VEX frente a «ignorar la alerta».** El VEX deja por escrito, en un formato estándar que otros pueden leer y comprobar, por qué una vulnerabilidad no afecta al producto. Ignorar la alerta no deja ese motivo registrado en ningún sitio. Mi VEX declara CVE-2024-34069 (werkzeug 3.0.1) como `not_affected` con justificación `vulnerable_code_not_in_execute_path`: solo afecta al depurador interactivo de Werkzeug y ReportAudit arranca con `debug=False`, así que ese código nunca se ejecuta. Aun así, la dependencia se actualizó.
+10. **El instalador de herramientas.** Antes de ejecutar un binario, comprueba que su huella SHA-256 coincide con la lista publicada por el proyecto: detecta descargas corruptas o alteradas por el camino. Lo que no puede garantizar es que la publicación original sea legítima: si el atacante compromete la propia publicación, como en el caso Trivy de 2026, la huella publicada es la del binario malicioso y la comprobación pasa igual.
+11. **Gitleaks: código actual frente a historial.** `gitleaks dir app` solo analiza los archivos tal como están ahora, ya corregidos. `gitleaks git .` recorre todos los commits, y el de importación (2f234fa) sigue conteniendo las dos claves. Lo que cierra el riesgo es la rotación de las credenciales; la regla propia y la baseline impiden además que vuelva a entrar un secreto nuevo.
+12. **Por qué pip-audit no se exigió desde la Parte G.** Con 13 vulnerabilidades abiertas, ningún PR se habría podido fusionar, ni siquiera el de Semgrep o el de Dependabot que iban a arreglarlas. La idea del ratchet (trinquete) es primero llevar el sistema al nivel deseado y después prohibir retroceder: en mi repositorio, primero se fusionaron las dependencias corregidas (PR #19, Grype 13 → 0) y solo entonces se exigió pip-audit en `main` (P.4).
+13. **Alerta de Dependabot frente al check pip-audit.** Una alerta de Dependabot avisa y propone un PR, pero no impide fusionar nada. El check obligatorio `SCA - pip-audit` sí: convierte «hay una vulnerabilidad conocida» en «este PR no entra en `main`», como se vio en el PR de prueba #25.
+14. **`gh attestation verify`.** Demuestra que `reportaudit-1.0.0.tar.gz` lo construyó mi workflow `publicar-version.yml`, desde mi repositorio y la etiqueta v1.0.0, y que nadie lo ha modificado después. No demuestra que el código no tenga fallos de seguridad: eso lo cubren los checks de cada PR y el SBOM. `SHA256SUMS` no basta porque, si un atacante cambia el paquete y también `SHA256SUMS`, `shasum -c` da OK; la firma, en cambio, no la puede falsificar, y la verificación falla (como con `alterado.tar.gz`).
+15. **Canal privado frente a Issue.** Un Issue es público: expondría la vulnerabilidad a cualquiera antes de que exista el parche. El canal privado solo lo ven el responsable y el investigador. `SECURITY.md` le dice al investigador por dónde avisar, en qué plazos se responderá, qué versiones tienen soporte y que no habrá acciones legales si actúa de buena fe.
+16. **Scorecard: 0 en Maintained.** No es un problema de seguridad: el 0 se debe a que el repositorio tiene menos de 90 días. Enseña que una puntuación hay que leerla junto con su motivo: Scorecard mide prácticas, no seguridad real, y sirve para priorizar mejoras.
+17. **Expediente frente a la respuesta B5 de la Práctica 2.** En la P2 relacioné en teoría los requisitos del Anexo I con prácticas y herramientas. Ahora casi todo eso existe de verdad y se puede comprobar con un enlace o un comando: el SBOM CycloneDX atestado en la Release v1.0.0, las huellas y la procedencia firmada con Sigstore, los checks SAST y SCA obligatorios en cada PR, Dependabot, la política `SECURITY.md` con el período de soporte y el canal privado (probado en el simulacro). Lo que sigue sin existir es lo que el propio expediente declara fuera de su alcance: la evaluación de riesgos documentada, la documentación técnica completa del Anexo VII, la declaración UE de conformidad y el marcado CE.
 
 ## Backlog del laboratorio (Issues)
 
@@ -132,11 +137,11 @@ Sí coinciden: Dependabot abre 13 alertas en `requirements.txt` (7 de werkzeug 3
 | #6 | Upgrade the vulnerable dependencies | PR #19 de Dependabot (flask 3.1.3, jinja2 3.1.6, werkzeug 3.1.9) |
 | #7 | Publish the audit log and the before/after evidence | PR de la Parte N (bitácora y evidencias) |
 | #8 | Detect ReportAudit credentials in the whole Git history | PR #22 (regla propia y baseline de Gitleaks) |
-| #9 | Make SCA and secret scanning required checks on main | |
-| #10 | Publish a security policy and a private vulnerability reporting channel | |
-| #11 | Release v1.0.0 with an SBOM and signed provenance | |
-| #12 | Measure supply-chain maturity with OpenSSF Scorecard | |
-| #13 | Build the CRA evidence index | |
+| #9 | Make SCA and secret scanning required checks on main  | PR #24 y #26 (jobs pip-audit y Gitleaks), P.4 (4 checks obligatorios) y PR de prueba #25 cerrado sin fusionar |
+| #10 | Publish a security policy and a private vulnerability reporting channel  | PR #27 (SECURITY.md), canal privado activado y simulacro GHSA-fw5m-4cxh-wx9g (borrador) |
+| #11 | Release v1.0.0 with an SBOM and signed provenance  | PR #28 (workflow de publicación) y Release v1.0.0 verificada |
+| #12 | Measure supply-chain maturity with OpenSSF Scorecard  | PR #29 (Scorecard), puntuación 7,4 |
+| #13 | Build the CRA evidence index  | PR final de la Parte T (expediente y bitácora) |
 
 ---
 
@@ -162,38 +167,42 @@ y cuál no lo cierra?
 
 | Check | ¿Exigido en main? | Resultado en el PR de prueba (test/puerta-sca) |
 |---|---|---|
-| SAST - SonarQube Cloud | | |
-| SAST - CodeQL | | |
-| SCA - pip-audit | | |
-| Secretos - Gitleaks | | |
+| SAST - SonarQube Cloud | Sí (desde la Parte G) | ✓ verde (el código no cambia) |
+| SAST - CodeQL | Sí (desde la Parte G) | ✓ verde |
+| SCA - pip-audit | Sí (P.4) | ✗ rojo: werkzeug 3.0.1 con PYSEC-2026-2043, -2045, -1860, -2046, -2044 y -2320 (corregidas entre 3.0.3 y 3.1.6). PR #25 cerrado sin fusionar |
+| Secretos - Gitleaks | Sí (P.4) | ✓ verde (no hay secretos nuevos) |
 
 ### Q. Divulgación coordinada (simulacro)
 
-- Informe recibido de (usuario de GitHub):
-- Identificador del borrador de aviso (GHSA-…):
-- Severidad y vector CVSS:
-- CWE:
-- Versiones afectadas / versión corregida:
+- Informe recibido de (usuario de GitHub): `hutsebautvictor-star` (Víctor Hutsebaut), por *Security → Report a vulnerability*
+- Identificador del borrador de aviso (GHSA-…): GHSA-fw5m-4cxh-wx9g, aceptado con *Accept and open as draft* (estado Draft, privado; sin CVE solicitado y sin publicar)
+- Severidad y vector CVSS: High, 7.5 — `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N`
+- CWE: CWE-89 (Improper Neutralization of Special Elements used in an SQL Command)
+- Versiones afectadas / versión corregida: paquete `reportaudit` (pip), `< 1.0.0` / `1.0.0`. Crédito: `hutsebautvictor-star` como *Reporter*; comentario de agradecimiento en la conversación del borrador.
+- Papel de investigador: envié a Víctor el informe GHSA-9gf6-jw7p-cmm5 en su repositorio, que él aceptó como borrador con mi crédito.
 
 ### R. Versión 1.0.0 verificable
 
 | Comprobación | Comando | Resultado |
 |---|---|---|
-| Huellas SHA-256 | `sha256sum -c SHA256SUMS` | |
-| Procedencia (SLSA) | `gh attestation verify reportaudit-1.0.0.tar.gz --repo …` | |
-| SBOM atestado | `gh attestation verify … --predicate-type https://cyclonedx.org/bom` | |
-| Archivo alterado | `gh attestation verify alterado.tar.gz --repo …` | |
+| Huellas SHA-256 | `shasum -a 256 -c SHA256SUMS` (equivalente en macOS) | `reportaudit-1.0.0.tar.gz: OK` y `reportaudit-sbom.cdx.json: OK` |
+| Procedencia (SLSA) | `gh attestation verify reportaudit-1.0.0.tar.gz --repo pedromedinaps4-del/reportaudit-lab` | ✓ Verification succeeded! (predicado `https://slsa.dev/provenance/v1`, workflow `.github/workflows/publicar-version.yml@refs/tags/v1.0.0`) |
+| SBOM atestado | `gh attestation verify … --predicate-type https://cyclonedx.org/bom` | ✓ Verification succeeded! (mismo repositorio, workflow y etiqueta) |
+| Archivo alterado | `gh attestation verify alterado.tar.gz --repo …` | ✗ Falla: la huella pasa de `8fe7e4e9…` a `96da77f0…` y no existe ninguna atestación para ella (HTTP 404) |
 
 ### S. Madurez (OpenSSF Scorecard)
 
 | Check | Puntuación (0–10) | Qué la explica |
 |---|---|---|
-| Puntuación global | | |
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
+| Puntuación global | 7,4 | Análisis publicado del 2026-11-29 (commit e486584, Scorecard v5.5.0). 10/10 en Code-Review, Token-Permissions, Dependency-Update-Tool, Dangerous-Workflow, Binary-Artifacts, Security-Policy, Vulnerabilities, SAST y CI-Tests |
+| Maintained | 0 | «project was created within the last 90 days»: el repositorio es nuevo; no indica un fallo de seguridad |
+| Contributors | 0 | Ningún contribuidor pertenece a una empresa u organización declarada: es un repositorio de prácticas de dos personas |
+| License | 0 | No hay archivo LICENSE en el repositorio |
+| CII-Best-Practices | 0 | El proyecto no ha solicitado la insignia OpenSSF Best Practices |
+| Fuzzing | 0 | No hay pruebas de fuzzing integradas |
+| Pinned-Dependencies | 6 | Las acciones de terceros están fijadas por SHA, pero las de GitHub (`actions/*`, `github/codeql-action/*`) siguen con etiqueta (`@v7`, `@v4`) |
+| Branch-Protection | sin dato (−1) | Con reglas clásicas, el token del workflow no puede leer la protección de `main`; haría falta un token de administrador |
+| Signed-Releases | sin dato (−1) | El primer análisis se ejecutó un minuto antes de publicar la v1.0.0 («no releases found»); se relanzó a mano después de la Release |
 
 ### T. Expediente de evidencias
 
