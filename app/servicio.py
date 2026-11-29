@@ -55,6 +55,9 @@ def convertir():
         salida = convertir_a_pdf(archivo)
     except ValueError:
         return jsonify(error="Nombre de archivo no válido"), 400
+    except RuntimeError:
+        # No se informa de éxito si el PDF no se ha generado.
+        return jsonify(error="No se pudo generar el PDF"), 503
     return jsonify(archivo_pdf=salida)
 
 
