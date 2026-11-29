@@ -1,6 +1,6 @@
 # Laboratorio 1 — Bitácora de auditoría de la cadena de suministro
 
-- **Autor/a:** Alejandro Revilla Blanco
+- **Autor/a:** Pedro Jesús Medina Melenchón
 - **Repositorio:** https://github.com/pedromedinaps4-del/reportaudit-lab
 - **Compañero revisor:** Víctor Hutsebaut (GitHub: `hutsebautvictor-star`) — https://github.com/hutsebautvictor-star/reportaudit-lab
 - **SonarQube Cloud:** Organization Key `pedromedinaps4-del` · Project Key `pedromedinaps4-del_reportaudit-lab` · Automatic Analysis desactivado
