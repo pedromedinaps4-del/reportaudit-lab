@@ -1,7 +1,7 @@
 {
   "@context": "https://openvex.dev/ns/v0.2.0",
   "@id": "https://github.com/pedromedinaps4-del/reportaudit-lab/vex/2026-001",
-  "author": "Alejandro Revilla Blanco <262372924+pedromedinaps4-del@users.noreply.github.com>",
+  "author": "Pedro Jesús Medina Melenchón <262372924+pedromedinaps4-del@users.noreply.github.com>",
   "timestamp": "2026-11-28T21:10:00Z",
   "version": 1,
   "statements": [
